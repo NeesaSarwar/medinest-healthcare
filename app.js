@@ -547,3 +547,24 @@ document.getElementById("refreshBtn").addEventListener("click", loadAllData);
 
 // Initial load
 loadAllData();
+
+
+// Mobile drawer toggle
+const sidebarEl = document.getElementById("sidebar");
+const overlayEl = document.getElementById("mobileOverlay");
+function openDrawer() {
+  if (!sidebarEl) return;
+  sidebarEl.classList.remove("-translate-x-full");
+  overlayEl.classList.remove("hidden");
+}
+function closeDrawer() {
+  if (!sidebarEl) return;
+  sidebarEl.classList.add("-translate-x-full");
+  overlayEl.classList.add("hidden");
+}
+const openBtn = document.getElementById("openSidebarBtn");
+const closeBtn = document.getElementById("closeSidebarBtn");
+if (openBtn) openBtn.addEventListener("click", openDrawer);
+if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
+if (overlayEl) overlayEl.addEventListener("click", closeDrawer);
+document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", closeDrawer));
