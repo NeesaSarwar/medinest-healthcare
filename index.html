@@ -87,6 +87,9 @@
       </div>
 
       <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
+        <button data-tab="doctor-portal" class="nav-btn hidden w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-slate-600 hover:bg-slate-100 transition">
+          <span>🩺</span> <span>My Doctor Portal</span>
+        </button>
         <button data-tab="dashboard" class="nav-btn nav-active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left transition">
           <span>📊</span><span>National Dashboard</span>
         </button>
@@ -153,6 +156,85 @@
       <div class="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6 flex-1 pb-24">
 
         <!-- 1. NATIONAL DASHBOARD -->
+        <!-- 0. PERSONAL DOCTOR PORTAL (ONLY FOR DOCTOR ROLE) -->
+        <section id="tab-doctor-portal" class="tab-panel hidden fade-in space-y-5 pb-20">
+          <!-- Doctor Identity Banner -->
+          <div class="bg-gradient-to-r from-sky-600 to-purple-700 rounded-2xl p-5 sm:p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-sky-100 font-semibold">Personal Clinical Workspace</div>
+              <h2 id="docPortalName" class="text-xl sm:text-2xl font-bold mt-0.5">Loading Doctor Profile...</h2>
+              <p id="docPortalMeta" class="text-xs sm:text-sm text-sky-100 mt-1">Fetching qualification, specialty &amp; PMDC registration from PostgreSQL...</p>
+            </div>
+            <div class="bg-white/15 backdrop-blur rounded-xl px-4 py-3 text-left sm:text-right border border-white/20">
+              <div class="text-[11px] uppercase tracking-wider text-sky-100">Consultation Fee</div>
+              <div id="docPortalFeeDisplay" class="text-xl font-bold">PKR —</div>
+              <div class="mt-2 flex items-center gap-1.5">
+                <input id="docNewFeeInput" type="number" min="0" step="100" placeholder="New fee" class="w-24 px-2 py-1 text-xs rounded-lg text-slate-900 bg-white focus:outline-none" />
+                <button id="docSaveFeeBtn" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-purple-700 hover:bg-purple-50 transition">Update</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Personal Doctor KPI Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Upcoming Appointments</div>
+              <div id="docKpiAppts" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+              <div class="text-xs text-sky-700 mt-1">Assigned directly to you</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Clinics &amp; Hospitals</div>
+              <div id="docKpiClinics" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+              <div class="text-xs text-purple-700 mt-1">Active practice locations</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Specialty &amp; Grade</div>
+              <div id="docKpiSpecialty" class="text-base font-bold text-slate-900 mt-1 truncate">—</div>
+              <div id="docKpiGrade" class="text-xs text-slate-500 mt-1">—</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">PMDC Registration</div>
+              <div id="docKpiPmdc" class="text-base font-bold font-mono text-emerald-700 mt-1">—</div>
+              <div class="text-xs text-slate-500 mt-1">Verified licence on file</div>
+            </div>
+          </div>
+
+          <!-- Doctor's Personal Appointments (Accept / Cancel live) -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-slate-800">📅 My Upcoming Appointments</h3>
+                <p class="text-xs text-slate-500">Accept or cancel your appointments live in PostgreSQL (auto-logged to Audit Trail)</p>
+              </div>
+              <div id="docApptActionMsg" class="hidden text-xs font-semibold px-3 py-1.5 rounded-lg"></div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs sm:text-sm text-left min-w-[680px]">
+                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th class="px-4 py-3">Date &amp; Time</th>
+                    <th class="px-4 py-3">Patient</th>
+                    <th class="px-4 py-3">Clinic / Room</th>
+                    <th class="px-4 py-3">Reason</th>
+                    <th class="px-4 py-3">Status</th>
+                    <th class="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="tblDocMyAppts" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Clinics & Schedules where this Doctor works -->
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-6">
+            <div class="mb-4">
+              <h3 class="text-sm font-bold text-slate-800">🏥 My Assigned Hospitals, Clinics &amp; Consultation Hours</h3>
+              <p class="text-xs text-slate-500">Facilities and consultation rooms linked to your doctor profile</p>
+            </div>
+            <div id="docClinicsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+          </div>
+        </section>
+
         <section id="tab-dashboard" class="tab-panel fade-in space-y-5">
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
