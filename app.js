@@ -118,6 +118,20 @@ window.quickLogin = function(username) {
   performLogin(username);
 };
 
+// Role-Based Access Control (RBAC) — aligns with MediNest M11 ROLE permissions
+const ROLE_ALLOWED_TABS = {
+  SystemAdmin:   ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical", "billing"],
+  FacilityAdmin: ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical", "billing"],
+  Doctor:        ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical"],
+  Nurse:         ["dashboard", "facilities", "patients", "scheduling", "clinical"],
+  Pharmacist:    ["dashboard", "clinical"],
+  Auditor:       ["dashboard", "facilities", "billing"]
+};
+
+function getAllowedTabs(roleName) {
+  return ROLE_ALLOWED_TABS[roleName] || ["dashboard", "facilities", "patients", "scheduling", "clinical"];
+}
+
 function applyLoggedInUI() {
   if (!currentUser) {
     document.getElementById("loginScreen").classList.remove("hidden");
@@ -125,7 +139,36 @@ function applyLoggedInUI() {
   }
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("loggedUserLabel").textContent = `${currentUser.full_name} (${currentUser.role_name})`;
-  document.getElementById("userBadge").classList.remove("hidden");
+  const badgeEl = document.getElementById("userBadge");
+  badgeEl.classList.remove("hidden");
+
+  const isAdmin = currentUser.role_name === "SystemAdmin" || currentUser.role_name === "FacilityAdmin";
+  badgeEl.className = isAdmin
+    ? "flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-50 border border-purple-200 text-xs font-semibold text-purple-800"
+    : "flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-800";
+
+  // Show only tabs allowed for this role
+  const allowed = getAllowedTabs(currentUser.role_name);
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    const tab = btn.dataset.tab;
+    if (allowed.includes(tab)) {
+      btn.classList.remove("hidden");
+    } else {
+      btn.classList.add("hidden");
+    }
+  });
+
+  // Restrict "Configure Supabase Key" button to Admins only
+  const cfgBtn = document.getElementById("openConfigBtn");
+  if (cfgBtn) cfgBtn.classList.toggle("hidden", !isAdmin);
+
+  // If currently on a tab not allowed for this role, switch safely to Dashboard
+  const activeTabPanel = document.querySelector(".tab-panel:not(.hidden)");
+  const activeTabName = activeTabPanel ? activeTabPanel.id.replace("tab-", "") : "dashboard";
+  if (!allowed.includes(activeTabName)) {
+    const dashBtn = document.querySelector('.nav-btn[data-tab="dashboard"]');
+    if (dashBtn) dashBtn.click();
+  }
 }
 
 document.getElementById("loginForm").addEventListener("submit", e => {
@@ -630,6 +673,7 @@ overlayEl.addEventListener("click", closeDrawer);
 document.querySelectorAll(".nav-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     const tab = btn.dataset.tab;
+    if (currentUser && !getAllowedTabs(currentUser.role_name).includes(tab)) return;
     document.querySelectorAll(".nav-btn").forEach(b => { b.classList.remove("nav-active"); b.classList.add("text-slate-600"); });
     btn.classList.add("nav-active"); btn.classList.remove("text-slate-600");
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
