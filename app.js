@@ -1096,3 +1096,200 @@ renderBedGrid = function() {
   populateBedHospitalDropdown();
   renderFilteredBedGrid();
 };
+
+
+// ================= PERSONAL DOCTOR PORTAL (LIVE POSTGRESQL) =================
+let activeDoctorId = null;
+
+async function loadDoctorPortal() {
+  if (!sb || !currentUser) return;
+
+  // 1. Resolve doctor_id (equals person_id in S1/S2 specialization; fallback by name if session predates person_id)
+  let docRow = null;
+  if (currentUser.person_id) {
+    const { data } = await sb
+      .from("doctor")
+      .select("doctor_id, qualification, doctor_grade, pmdc_registration_no, consultation_fee, specialty(specialty_name), staff(person(first_name, last_name))")
+      .eq("doctor_id", currentUser.person_id)
+      .maybeSingle();
+    docRow = data;
+  }
+  if (!docRow && liveCache.doctors && liveCache.doctors.length) {
+    docRow = liveCache.doctors.find(d => {
+      const p = d.staff && d.staff.person;
+      const full = p ? `${p.first_name} ${p.last_name || ""}`.trim().toLowerCase() : "";
+      return full === (currentUser.full_name || "").toLowerCase();
+    }) || liveCache.doctors[0];
+  }
+  if (!docRow) return;
+
+  activeDoctorId = docRow.doctor_id;
+  const p = (docRow.staff && docRow.staff.person) || {};
+  const fullName = p.first_name ? `Dr. ${p.first_name} ${p.last_name || ""}`.trim() : `Dr. ${currentUser.full_name}`;
+  const specName = (docRow.specialty && docRow.specialty.specialty_name) || "General Medicine";
+
+  document.getElementById("docPortalName").textContent = fullName;
+  document.getElementById("docPortalMeta").textContent = `${docRow.qualification || "MBBS"} · ${specName} · ${docRow.doctor_grade || "Consultant"}`;
+  document.getElementById("docPortalFeeDisplay").textContent = `PKR ${fmtMoney(docRow.consultation_fee)}`;
+  document.getElementById("docNewFeeInput").value = docRow.consultation_fee || "";
+  document.getElementById("docKpiSpecialty").textContent = specName;
+  document.getElementById("docKpiGrade").textContent = `${docRow.qualification || "MBBS"} · ${docRow.doctor_grade || "Consultant"}`;
+  document.getElementById("docKpiPmdc").textContent = docRow.pmdc_registration_no || "—";
+
+  // 2. Fetch this doctor's consultation schedules & staff assignments
+  const [schedRes, assignRes] = await Promise.all([
+    sb.from("consultation_schedule")
+      .select("schedule_id, room_no, start_time, end_time, facility_id, healthcare_facility(facility_name, facility_type, city(city_name))")
+      .eq("doctor_id", activeDoctorId),
+    sb.from("staff_assignment")
+      .select("assignment_id, facility_id, healthcare_facility(facility_name, facility_type, city(city_name))")
+      .eq("staff_id", activeDoctorId)
+  ]);
+
+  const mySchedules = schedRes.data || [];
+  const myAssignments = assignRes.data || [];
+
+  // Merge unique facilities where this doctor works
+  const facMap = new Map();
+  myAssignments.forEach(a => {
+    if (a.healthcare_facility) {
+      facMap.set(a.facility_id, {
+        name: a.healthcare_facility.facility_name,
+        type: a.healthcare_facility.facility_type || "Facility",
+        city: (a.healthcare_facility.city && a.healthcare_facility.city.city_name) || "",
+        schedules: []
+      });
+    }
+  });
+  mySchedules.forEach(s => {
+    const f = s.healthcare_facility;
+    const fId = s.facility_id || 0;
+    if (!facMap.has(fId)) {
+      facMap.set(fId, {
+        name: f ? f.facility_name : "Assigned Clinic",
+        type: (f && f.facility_type) || "Clinic",
+        city: (f && f.city && f.city.city_name) || "",
+        schedules: []
+      });
+    }
+    facMap.get(fId).schedules.push(`Room ${s.room_no || "OPD"} · ${(s.start_time || "").slice(0,5)}–${(s.end_time || "").slice(0,5)}`);
+  });
+
+  document.getElementById("docKpiClinics").textContent = facMap.size;
+  const clinicsGrid = document.getElementById("docClinicsGrid");
+  clinicsGrid.innerHTML = Array.from(facMap.values()).map(c => `
+    <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="font-bold text-slate-900 text-sm">${c.name}</div>
+          <div class="text-xs text-slate-500 mt-0.5">${c.city ? `📍 ${c.city}` : ""}</div>
+        </div>
+        ${badge(c.type, statusTone(c.type))}
+      </div>
+      <div class="text-xs text-purple-700 font-medium pt-2 border-t border-slate-200/70">
+        ${c.schedules.length ? c.schedules.join(" · ") : "Active staff assignment on roster"}
+      </div>
+    </div>
+  `).join("") || `<div class="col-span-full text-xs text-slate-400 py-6 text-center">No clinic assignments linked to this doctor yet.</div>`;
+
+  // 3. Fetch ONLY this doctor's appointments (by his schedule_ids)
+  const schedIds = mySchedules.map(s => s.schedule_id);
+  const schedLookup = new Map(mySchedules.map(s => [s.schedule_id, s]));
+  let myAppts = [];
+  if (schedIds.length) {
+    const { data: apptsData } = await sb
+      .from("appointment")
+      .select("appointment_id, schedule_id, appointment_date, start_time, status, reason_for_visit, patient(person(first_name, last_name, full_name_ur))")
+      .in("schedule_id", schedIds)
+      .order("appointment_date", { ascending: true });
+    myAppts = apptsData || [];
+  }
+
+  const activeCount = myAppts.filter(a => a.status !== "Cancelled").length;
+  document.getElementById("docKpiAppts").textContent = activeCount;
+
+  const tbody = document.getElementById("tblDocMyAppts");
+  tbody.innerHTML = myAppts.map(a => {
+    const pat = (a.patient && a.patient.person) || {};
+    const s = schedLookup.get(a.schedule_id);
+    const facName = (s && s.healthcare_facility && s.healthcare_facility.facility_name) || "OPD";
+    const roomStr = s && s.room_no ? `Room ${s.room_no}` : "";
+    const urduSub = pat.full_name_ur ? `<div dir="rtl" class="urdu-text text-[11px] text-purple-700 text-left">${pat.full_name_ur}</div>` : "";
+    const isCancelled = a.status === "Cancelled";
+    const isConfirmed = a.status === "Confirmed";
+
+    return `<tr class="hover:bg-slate-50">
+      <td class="px-4 py-3 whitespace-nowrap">
+        <div class="font-mono text-xs font-semibold text-slate-900">${a.appointment_date}</div>
+        <div class="text-[11px] text-slate-500">${(a.start_time || "").slice(0,5)}</div>
+      </td>
+      <td class="px-4 py-3">
+        <div class="font-semibold text-slate-900">${pat.first_name || ""} ${pat.last_name || ""}</div>
+        ${urduSub}
+      </td>
+      <td class="px-4 py-3">
+        <div class="text-xs font-medium text-slate-800">${facName}</div>
+        <div class="text-[11px] text-slate-400">${roomStr}</div>
+      </td>
+      <td class="px-4 py-3 text-xs text-slate-600">${a.reason_for_visit || "Consultation"}</td>
+      <td class="px-4 py-3">${badge(a.status, statusTone(a.status))}</td>
+      <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+        <button onclick="updateDoctorAppointment(${a.appointment_id}, 'Confirmed')" ${isConfirmed ? "disabled" : ""}
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${isConfirmed ? "bg-slate-100 text-slate-400 cursor-not-allowed" : "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white cursor-pointer"}">
+          ✅ Accept
+        </button>
+        <button onclick="updateDoctorAppointment(${a.appointment_id}, 'Cancelled')" ${isCancelled ? "disabled" : ""}
+          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${isCancelled ? "bg-slate-100 text-slate-400 cursor-not-allowed" : "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white cursor-pointer"}">
+          ❌ Cancel
+        </button>
+      </td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-6 py-8 text-center text-xs text-slate-400">No upcoming appointments scheduled for you yet.</td></tr>`;
+}
+
+window.updateDoctorAppointment = async function(apptId, newStatus) {
+  if (!sb) return;
+  const msgEl = document.getElementById("docApptActionMsg");
+  const { error } = await sb
+    .from("appointment")
+    .update({ status: newStatus })
+    .eq("appointment_id", apptId);
+
+  if (error) {
+    if (msgEl) {
+      msgEl.textContent = `Error: ${error.message}`;
+      msgEl.className = "text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200";
+    }
+    return;
+  }
+
+  await logAudit("appointment", apptId, "UPDATE", `Doctor set appointment #${apptId} to ${newStatus}`);
+  if (msgEl) {
+    msgEl.textContent = newStatus === "Confirmed" ? `✅ Appointment #${apptId} Accepted` : `❌ Appointment #${apptId} Cancelled`;
+    msgEl.className = newStatus === "Confirmed"
+      ? "text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200"
+      : "text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200";
+  }
+  await loadDoctorPortal();
+};
+
+document.getElementById("docSaveFeeBtn")?.addEventListener("click", async () => {
+  if (!sb || !activeDoctorId) return;
+  const feeVal = Number(document.getElementById("docNewFeeInput").value);
+  if (Number.isNaN(feeVal) || feeVal < 0) return;
+
+  const { error } = await sb
+    .from("doctor")
+    .update({ consultation_fee: feeVal })
+    .eq("doctor_id", activeDoctorId);
+
+  if (!error) {
+    await logAudit("doctor", activeDoctorId, "UPDATE", `Updated consultation fee to PKR ${feeVal}`);
+    document.getElementById("docPortalFeeDisplay").textContent = `PKR ${fmtMoney(feeVal)}`;
+    const msgEl = document.getElementById("docApptActionMsg");
+    if (msgEl) {
+      msgEl.textContent = `✅ Fee updated to PKR ${fmtMoney(feeVal)} in PostgreSQL`;
+      msgEl.className = "text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200";
+    }
+  }
+});
