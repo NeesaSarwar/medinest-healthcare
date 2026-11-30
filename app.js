@@ -6,6 +6,7 @@ let currentUser = null;
 let liveCache = {};
 
 const TAB_TITLES = {
+  "doctor-portal": "My Doctor Portal — Appointments, Clinics & Fees",
   dashboard:  "National Healthcare Command Dashboard",
   facilities: "Facilities, Live GPS Map & Bed Board (M1–M2)",
   patients:   "Patient 360° Registry & Allergies (M3)",
@@ -86,7 +87,7 @@ async function performLogin(username) {
 
   const { data, error } = await sb
     .from("user_account")
-    .select("user_id, username, account_status, person(first_name, last_name), role(role_name)")
+    .select("user_id, person_id, username, account_status, person(first_name, last_name), role(role_name)")
     .eq("username", username.trim())
     .single();
 
@@ -98,6 +99,7 @@ async function performLogin(username) {
 
   currentUser = {
     user_id: data.user_id,
+    person_id: data.person_id,
     username: data.username,
     full_name: data.person ? `${data.person.first_name} ${data.person.last_name || ""}`.trim() : data.username,
     role_name: data.role ? data.role.role_name : "Staff"
@@ -122,7 +124,7 @@ window.quickLogin = function(username) {
 const ROLE_ALLOWED_TABS = {
   SystemAdmin:   ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical", "billing"],
   FacilityAdmin: ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical", "billing"],
-  Doctor:        ["dashboard", "facilities", "patients", "workforce", "scheduling", "clinical"],
+  Doctor:        ["doctor-portal", "patients", "clinical"],
   Nurse:         ["dashboard", "facilities", "patients", "scheduling", "clinical"],
   Pharmacist:    ["dashboard", "clinical"],
   Auditor:       ["dashboard", "facilities", "billing"]
@@ -166,8 +168,8 @@ function applyLoggedInUI() {
   const activeTabPanel = document.querySelector(".tab-panel:not(.hidden)");
   const activeTabName = activeTabPanel ? activeTabPanel.id.replace("tab-", "") : "dashboard";
   if (!allowed.includes(activeTabName)) {
-    const dashBtn = document.querySelector('.nav-btn[data-tab="dashboard"]');
-    if (dashBtn) dashBtn.click();
+    const defaultBtn = document.querySelector(`.nav-btn[data-tab="${allowed[0]}"]`);
+    if (defaultBtn) defaultBtn.click();
   }
 }
 
@@ -255,6 +257,7 @@ async function loadAllData() {
     renderBloodStock(liveCache.blood);
     renderRevenue(liveCache.revenue);
     renderAuditLog(auditRes.data || []);
+    if (currentUser && currentUser.role_name === "Doctor") { await loadDoctorPortal(); }
   } catch (err) {
     statusEl.textContent = "Error";
     statusEl.className = "px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700";
