@@ -861,6 +861,13 @@ window.askBot = async function(question) {
         phone: f.contact_phone,
         beds: getFacilityBedCounts(f)
       })),
+      patients: (liveCache.patients || []).map(pt => ({
+        nhn: pt.national_health_no,
+        name: pt.person ? `${pt.person.first_name} ${pt.person.last_name || ""}`.trim() : "",
+        urdu_name: pt.person ? pt.person.full_name_ur : null,
+        language: pt.person ? pt.person.preferred_language : "Urdu",
+        blood_group: pt.blood_group
+      })),
       doctors: (liveCache.doctors || []).map(d => ({
         name: d.staff && d.staff.person ? `Dr. ${d.staff.person.first_name} ${d.staff.person.last_name || ""}` : "",
         qualification: d.qualification,
@@ -889,7 +896,7 @@ window.askBot = async function(question) {
       const formatted = data.reply
         .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
         .replace(/\n/g, "<br/>");
-      appendChat("bot", `<span class="text-[10px] font-bold text-purple-600 uppercase">✨ Gemini Live DB</span><br/>${formatted}`);
+      appendChat("bot", `<span class="text-[10px] font-bold text-purple-600 uppercase">✨ Gemini Live DB</span><div dir="auto" class="mt-1 leading-relaxed">${formatted}</div>`);
       return;
     }
     throw new Error(data.error || "Fallback");
