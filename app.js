@@ -842,73 +842,194 @@ window.askBot = async function(question) {
 };
 
 
-// ================= CLEAN HOSPITAL-FILTERED BED BOARD =================
-function populateBedHospitalDropdown() {
+// ================= CLEAN HOSPITAL-FILTERED BED BOARD (LIVE POSTGRESQL QUERY) =================
+let selectedBedHospitalId = null;
+
+function populateBedHospitalDropdown(preferredCity = null) {
   const sel = document.getElementById("bedHospitalFilter");
   if (!sel) return;
-  const currentVal = sel.value || "ALL";
+
   const hospitals = (liveCache.facilities || []).filter(f => f.facility_type === "Hospital");
-  sel.innerHTML = `<option value="ALL">All Hospitals (${hospitals.length})</option>` +
-    hospitals.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("");
-  if ([...sel.options].some(o => o.value === currentVal)) {
-    sel.value = currentVal;
-  } else if (hospitals.length) {
-    // Default to first hospital (PIMS) so board starts clean & uncluttered!
-    sel.value = String(hospitals[0].facility_id);
+  if (!hospitals.length) {
+    sel.innerHTML = `<option value="">No hospitals found</option>`;
+    return;
   }
+
+  // Group hospitals cleanly by city so it's effortless to find Islamabad vs Rawalpindi
+  const groups = { Islamabad: [], Rawalpindi: [], Other: [] };
+  hospitals.forEach(h => {
+    const cityName = (h.city && h.city.city_name) || "";
+    if (cityName === "Islamabad") groups.Islamabad.push(h);
+    else if (cityName === "Rawalpindi") groups.Rawalpindi.push(h);
+    else groups.Other.push(h);
+  });
+
+  let optionsHtml = "";
+  if (groups.Islamabad.length) {
+    optionsHtml += `<optgroup label="📍 Islamabad (${groups.Islamabad.length})">` +
+      groups.Islamabad.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("") +
+      `</optgroup>`;
+  }
+  if (groups.Rawalpindi.length) {
+    optionsHtml += `<optgroup label="📍 Rawalpindi (${groups.Rawalpindi.length})">` +
+      groups.Rawalpindi.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("") +
+      `</optgroup>`;
+  }
+  if (groups.Other.length) {
+    optionsHtml += `<optgroup label="🏙️ Lahore & Karachi (${groups.Other.length})">` +
+      groups.Other.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("") +
+      `</optgroup>`;
+  }
+  sel.innerHTML = optionsHtml;
+
+  // Pick city's first hospital if user just switched cities, else preserve current selection, else default to first hospital (PIMS)
+  if (preferredCity && preferredCity !== "All" && groups[preferredCity] && groups[preferredCity].length) {
+    selectedBedHospitalId = String(groups[preferredCity][0].facility_id);
+  } else if (!selectedBedHospitalId || !hospitals.some(h => String(h.facility_id) === String(selectedBedHospitalId))) {
+    selectedBedHospitalId = String(hospitals[0].facility_id);
+  }
+  sel.value = selectedBedHospitalId;
 }
 
-function renderFilteredBedGrid() {
-  const hospVal = document.getElementById("bedHospitalFilter")?.value || "ALL";
-  const statVal = document.getElementById("bedStatusFilter")?.value || "ALL";
-  let beds = liveCache.beds || [];
-
-  if (hospVal !== "ALL") {
-    beds = beds.filter(b => b.ward && String(b.ward.facility_id) === String(hospVal));
-  }
-  if (statVal !== "ALL") {
-    beds = beds.filter(b => b.status === statVal);
-  }
-
-  const availCount = beds.filter(b => b.status === "Available").length;
-  const summaryEl = document.getElementById("bedBoardSummary");
-  if (summaryEl) {
-    summaryEl.textContent = `Showing ${beds.length} bed(s) (${availCount} Available) · Tap Available/Occupied to toggle live`;
-  }
-
+async function renderFilteredBedGrid() {
+  const sel = document.getElementById("bedHospitalFilter");
+  const statSel = document.getElementById("bedStatusFilter");
   const grid = document.getElementById("bedGrid");
-  if (!grid) return;
-  grid.innerHTML = beds.map(b => {
-    const canToggle = b.status === "Available" || b.status === "Occupied";
-    const facName = (b.ward && b.ward.healthcare_facility && b.ward.healthcare_facility.facility_name) || "";
-    return `<button ${canToggle ? `onclick="toggleBed(${b.bed_id}, '${b.bed_no}', '${b.status}')"` : "disabled"}
-      class="p-4 rounded-xl border text-left transition ${canToggle ? "hover:border-purple-400 hover:shadow-sm cursor-pointer" : "opacity-75 cursor-not-allowed"} bg-slate-50 border-slate-200 flex flex-col justify-between gap-2">
-      <div class="flex items-center justify-between gap-2">
-        <span class="font-bold text-slate-900 text-sm whitespace-nowrap">${b.bed_no}</span>
-        <span class="whitespace-nowrap">${badge(b.status, statusTone(b.status))}</span>
-      </div>
-      <div>
-        <p class="text-xs font-semibold text-slate-700 truncate">${b.ward ? b.ward.ward_name : ""}</p>
-        <p class="text-[11px] text-slate-400 truncate">${facName}</p>
-        <p class="text-[11px] text-purple-700 font-medium mt-1">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</p>
-      </div>
-    </button>`;
-  }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-8">No beds match this filter.</div>`;
+  const banner = document.getElementById("bedHospitalBanner");
+  const summaryEl = document.getElementById("bedBoardSummary");
+  if (!sel || !grid) return;
+
+  const hospVal = sel.value || selectedBedHospitalId;
+  if (!hospVal) {
+    grid.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Select a hospital above to view its beds.</div>`;
+    return;
+  }
+  selectedBedHospitalId = String(hospVal);
+  const statVal = statSel ? statSel.value : "ALL";
+
+  const hospital = (liveCache.facilities || []).find(f => String(f.facility_id) === selectedBedHospitalId);
+  const hospName = hospital ? hospital.facility_name : "Selected Hospital";
+  const cityName = (hospital && hospital.city && hospital.city.city_name) || "";
+
+  // Live parameterized PostgreSQL INNER JOIN query for ONLY this hospital's beds
+  grid.innerHTML = `<div class="text-center text-xs text-slate-400 py-6">Loading live beds for ${hospName}...</div>`;
+  let query = sb
+    .from("bed")
+    .select("bed_id, bed_no, bed_type, status, daily_charge, ward!inner(ward_id, ward_name, ward_type, facility_id)")
+    .eq("ward.facility_id", Number(selectedBedHospitalId))
+    .order("bed_id");
+
+  if (statVal !== "ALL") {
+    query = query.eq("status", statVal);
+  }
+
+  const { data: bedsData, error } = await query;
+  if (error) {
+    grid.innerHTML = `<div class="text-center text-xs text-rose-500 py-6">Could not load beds: ${error.message}</div>`;
+    return;
+  }
+
+  const beds = bedsData || [];
+  const availCount = beds.filter(b => b.status === "Available").length;
+  const occCount = beds.filter(b => b.status === "Occupied").length;
+
+  if (summaryEl) {
+    summaryEl.textContent = `Live PostgreSQL query for ${hospName} · Tap Available/Occupied to toggle`;
+  }
+
+  if (banner && hospital) {
+    const mapsUrl = (hospital.latitude && hospital.longitude)
+      ? `https://www.google.com/maps/search/?api=1&query=${hospital.latitude},${hospital.longitude}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hospName + " " + cityName)}`;
+    banner.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-purple-50/60 border border-purple-100">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-slate-900 text-sm">${hospName}</span>
+            ${cityName ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-purple-700 border border-purple-200">📍 ${cityName}</span>` : ""}
+          </div>
+          <p class="text-xs text-slate-600 mt-1">
+            <span class="font-semibold text-emerald-700">${availCount} Available</span> ·
+            <span class="font-semibold text-rose-600">${occCount} Occupied</span> ·
+            <span class="text-slate-500">${beds.length} total shown</span>
+          </p>
+        </div>
+        <a href="${mapsUrl}" target="_blank" rel="noopener"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-purple-700 border border-purple-200 hover:bg-purple-600 hover:text-white transition self-start sm:self-center">
+          🗺️ Google Maps
+        </a>
+      </div>`;
+  }
+
+  if (!beds.length) {
+    grid.innerHTML = `<div class="text-center text-xs text-slate-400 py-8 border border-dashed border-slate-200 rounded-xl">No beds match "${statVal}" in ${hospName}.</div>`;
+    return;
+  }
+
+  // Group beds cleanly by Ward
+  const wardsMap = new Map();
+  beds.forEach(b => {
+    const wName = (b.ward && b.ward.ward_name) || "General Ward";
+    const wType = (b.ward && b.ward.ward_type) || "";
+    if (!wardsMap.has(wName)) wardsMap.set(wName, { wardType: wType, beds: [] });
+    wardsMap.get(wName).beds.push(b);
+  });
+
+  grid.innerHTML = Array.from(wardsMap.entries()).map(([wardName, info]) => {
+    const wAvail = info.beds.filter(b => b.status === "Available").length;
+    const cardsHtml = info.beds.map(b => {
+      const canToggle = b.status === "Available" || b.status === "Occupied";
+      return `<button ${canToggle ? `onclick="toggleBed(${b.bed_id}, '${b.bed_no}', '${b.status}')"` : "disabled"}
+        class="p-4 rounded-xl border text-left transition ${canToggle ? "hover:border-purple-400 hover:shadow-sm cursor-pointer bg-white" : "opacity-75 cursor-not-allowed bg-slate-50"} border-slate-200 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-900 text-sm whitespace-nowrap">${b.bed_no}</span>
+          <span class="whitespace-nowrap">${badge(b.status, statusTone(b.status))}</span>
+        </div>
+        <div class="text-[11px] text-purple-700 font-medium">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</div>
+      </button>`;
+    }).join("");
+
+    return `
+      <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h4 class="text-xs font-bold text-slate-800">🏥 ${wardName}</h4>
+            ${info.wardType ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-200/70 text-slate-600">${info.wardType}</span>` : ""}
+          </div>
+          <span class="text-[11px] font-medium text-slate-500">${wAvail}/${info.beds.length} Available</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${cardsHtml}</div>
+      </div>`;
+  }).join("");
 }
 
 window.selectHospitalBeds = function(facilityId) {
+  selectedBedHospitalId = String(facilityId);
   const sel = document.getElementById("bedHospitalFilter");
+  const statSel = document.getElementById("bedStatusFilter");
+  if (statSel) statSel.value = "ALL";
   if (sel) {
-    sel.value = String(facilityId);
+    sel.value = selectedBedHospitalId;
     renderFilteredBedGrid();
     document.getElementById("bedBoardSection").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 };
 
-document.getElementById("bedHospitalFilter")?.addEventListener("change", renderFilteredBedGrid);
+document.getElementById("bedHospitalFilter")?.addEventListener("change", () => {
+  selectedBedHospitalId = document.getElementById("bedHospitalFilter").value;
+  renderFilteredBedGrid();
+});
 document.getElementById("bedStatusFilter")?.addEventListener("change", renderFilteredBedGrid);
 
-// Override renderBedGrid to populate dropdown & render filtered view
+// Sync city buttons so switching to Islamabad or Rawalpindi also switches the Bed Board to that city
+document.querySelectorAll(".city-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    populateBedHospitalDropdown(btn.dataset.city);
+    renderFilteredBedGrid();
+  });
+});
+
+// Override renderBedGrid to populate grouped hospital dropdown & run live single-hospital query
 renderBedGrid = function() {
   populateBedHospitalDropdown();
   renderFilteredBedGrid();
