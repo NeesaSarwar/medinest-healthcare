@@ -156,7 +156,7 @@ async function loadAllData() {
       sb.from("v_monthly_diagnoses").select("*"),
       sb.from("v_facility_revenue").select("*"),
       sb.from("v_service_utilization").select("*"),
-      sb.from("bed").select("bed_id, bed_no, bed_type, status, daily_charge, ward(ward_name)").order("bed_id"),
+      sb.from("bed").select("bed_id, bed_no, bed_type, status, daily_charge, ward(ward_name, facility_id, healthcare_facility(facility_name))").order("bed_id"),
       sb.from("patient").select("patient_id, national_health_no, blood_group, patient_status, person(first_name, last_name, cnic, gender)").order("patient_id"),
       sb.from("patient_allergy").select("allergen_name, allergen_type, severity, reaction, patient(person(first_name, last_name))"),
       sb.from("doctor").select("doctor_id, qualification, doctor_grade, pmdc_registration_no, consultation_fee, specialty(specialty_name), staff(person(first_name, last_name))").order("doctor_id"),
@@ -727,8 +727,9 @@ function renderCityFacilities(cityFilter) {
             </div>
           </div>
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-            <button onclick="focusFacilityOnMap(${f.latitude || 0}, ${f.longitude || 0})" class="text-purple-700 font-semibold hover:underline">🎯 Zoom on Map</button>
-            <a href="${gmaps}" target="_blank" class="px-2.5 py-1 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold">Google Maps ↗</a>
+            <button onclick="focusFacilityOnMap(${f.latitude || 0}, ${f.longitude || 0})" class="text-purple-700 font-semibold hover:underline">🎯 Map</button>
+            <button onclick="selectHospitalBeds(${f.facility_id})" class="text-emerald-700 font-semibold hover:underline">🛏️ View Beds</button>
+            <a href="${gmaps}" target="_blank" class="px-2.5 py-1 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold">Directions ↗</a>
           </div>
         </div>`;
     }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-6">No facilities found for ${cityFilter}.</div>`;
@@ -838,4 +839,77 @@ window.askBot = async function(question) {
     const avail = (liveCache.beds || []).filter(b => b.status === "Available");
     appendChat("bot", `<em>(Local DB mode)</em> Currently <strong>${(liveCache.facilities || []).length}</strong> facilities and <strong>${avail.length}</strong> available beds are live in MediNest.`);
   }
+};
+
+
+// ================= CLEAN HOSPITAL-FILTERED BED BOARD =================
+function populateBedHospitalDropdown() {
+  const sel = document.getElementById("bedHospitalFilter");
+  if (!sel) return;
+  const currentVal = sel.value || "ALL";
+  const hospitals = (liveCache.facilities || []).filter(f => f.facility_type === "Hospital");
+  sel.innerHTML = `<option value="ALL">All Hospitals (${hospitals.length})</option>` +
+    hospitals.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("");
+  if ([...sel.options].some(o => o.value === currentVal)) {
+    sel.value = currentVal;
+  } else if (hospitals.length) {
+    // Default to first hospital (PIMS) so board starts clean & uncluttered!
+    sel.value = String(hospitals[0].facility_id);
+  }
+}
+
+function renderFilteredBedGrid() {
+  const hospVal = document.getElementById("bedHospitalFilter")?.value || "ALL";
+  const statVal = document.getElementById("bedStatusFilter")?.value || "ALL";
+  let beds = liveCache.beds || [];
+
+  if (hospVal !== "ALL") {
+    beds = beds.filter(b => b.ward && String(b.ward.facility_id) === String(hospVal));
+  }
+  if (statVal !== "ALL") {
+    beds = beds.filter(b => b.status === statVal);
+  }
+
+  const availCount = beds.filter(b => b.status === "Available").length;
+  const summaryEl = document.getElementById("bedBoardSummary");
+  if (summaryEl) {
+    summaryEl.textContent = `Showing ${beds.length} bed(s) (${availCount} Available) · Tap Available/Occupied to toggle live`;
+  }
+
+  const grid = document.getElementById("bedGrid");
+  if (!grid) return;
+  grid.innerHTML = beds.map(b => {
+    const canToggle = b.status === "Available" || b.status === "Occupied";
+    const facName = (b.ward && b.ward.healthcare_facility && b.ward.healthcare_facility.facility_name) || "";
+    return `<button ${canToggle ? `onclick="toggleBed(${b.bed_id}, '${b.bed_no}', '${b.status}')"` : "disabled"}
+      class="p-4 rounded-xl border text-left transition ${canToggle ? "hover:border-purple-400 hover:shadow-sm cursor-pointer" : "opacity-75 cursor-not-allowed"} bg-slate-50 border-slate-200 flex flex-col justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-slate-900 text-sm whitespace-nowrap">${b.bed_no}</span>
+        <span class="whitespace-nowrap">${badge(b.status, statusTone(b.status))}</span>
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-slate-700 truncate">${b.ward ? b.ward.ward_name : ""}</p>
+        <p class="text-[11px] text-slate-400 truncate">${facName}</p>
+        <p class="text-[11px] text-purple-700 font-medium mt-1">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</p>
+      </div>
+    </button>`;
+  }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-8">No beds match this filter.</div>`;
+}
+
+window.selectHospitalBeds = function(facilityId) {
+  const sel = document.getElementById("bedHospitalFilter");
+  if (sel) {
+    sel.value = String(facilityId);
+    renderFilteredBedGrid();
+    document.getElementById("bedBoardSection").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+};
+
+document.getElementById("bedHospitalFilter")?.addEventListener("change", renderFilteredBedGrid);
+document.getElementById("bedStatusFilter")?.addEventListener("change", renderFilteredBedGrid);
+
+// Override renderBedGrid to populate dropdown & render filtered view
+renderBedGrid = function() {
+  populateBedHospitalDropdown();
+  renderFilteredBedGrid();
 };
