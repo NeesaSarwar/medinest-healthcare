@@ -18,6 +18,8 @@
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
     #facilityMap { height: 340px; width: 100%; border-radius: 0.75rem; z-index: 1; }
   </style>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet" />
+  <style>.urdu-text { font-family: "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif; line-height: 2; }</style>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased">
 
@@ -278,7 +280,7 @@
             <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h3 class="text-sm font-bold text-slate-800">Registered Patients <span class="text-xs font-normal text-slate-400">(PERSON + PATIENT)</span></h3>
-                <input id="patientSearch" type="text" placeholder="Search name or CNIC..." class="w-full sm:w-56 px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                <input id="patientSearch" type="text" placeholder="Search English, اردو name, or CNIC..." class="w-full sm:w-56 px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-xs sm:text-sm text-left min-w-[520px]">
@@ -298,10 +300,32 @@
                   <div><label class="block font-semibold text-slate-600 mb-1">First Name *</label><input name="first_name" required class="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Sana" /></div>
                   <div><label class="block font-semibold text-slate-600 mb-1">Last Name *</label><input name="last_name" required class="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="e.g. Malik" /></div>
                 </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Full Name in Urdu (<span class="urdu-text">نام اردو میں</span>)</label>
+                  <input name="full_name_ur" dir="rtl" class="w-full px-3 py-2 border border-purple-200 bg-purple-50/30 rounded-lg urdu-text text-right" placeholder="مثلاً ثناء ملک" />
+                </div>
                 <div><label class="block font-semibold text-slate-600 mb-1">CNIC (Unique — BR01) *</label><input name="cnic" required class="w-full px-3 py-2 border border-slate-200 rounded-lg" placeholder="61101-1234567-8" /></div>
                 <div class="grid grid-cols-2 gap-2.5">
                   <div><label class="block font-semibold text-slate-600 mb-1">Gender</label><select name="gender" class="w-full px-3 py-2 border border-slate-200 rounded-lg"><option>Female</option><option>Male</option><option>Other</option></select></div>
                   <div><label class="block font-semibold text-slate-600 mb-1">Blood Group</label><select name="blood_group" class="w-full px-3 py-2 border border-slate-200 rounded-lg"><option>O+</option><option>A+</option><option>B+</option><option>AB+</option><option>O-</option><option>A-</option><option>B-</option><option>AB-</option><option>Unknown</option></select></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Preferred Language</label>
+                    <select name="preferred_language" class="w-full px-3 py-2 border border-slate-200 rounded-lg">
+                      <option value="Urdu">Urdu (اردو)</option>
+                      <option value="English">English</option>
+                      <option value="Punjabi">Punjabi</option>
+                      <option value="Pashto">Pashto</option>
+                      <option value="Sindhi">Sindhi</option>
+                      <option value="Balochi">Balochi</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Urdu Address (Optional)</label>
+                    <input name="address_ur" dir="rtl" class="w-full px-3 py-2 border border-slate-200 rounded-lg urdu-text text-right" placeholder="سیکٹر جی-8، اسلام آباد" />
+                  </div>
                 </div>
                 <button type="submit" class="w-full py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold transition">+ Save Patient &amp; Log Audit</button>
               </form>
