@@ -157,7 +157,7 @@ async function loadAllData() {
       sb.from("v_facility_revenue").select("*"),
       sb.from("v_service_utilization").select("*"),
       sb.from("bed").select("bed_id, bed_no, bed_type, status, daily_charge, ward(ward_name, facility_id, healthcare_facility(facility_name))").order("bed_id"),
-      sb.from("patient").select("patient_id, national_health_no, blood_group, patient_status, person(first_name, last_name, cnic, gender)").order("patient_id"),
+      sb.from("patient").select("patient_id, national_health_no, blood_group, patient_status, person(first_name, last_name, full_name_ur, address_ur, preferred_language, cnic, gender)").order("patient_id"),
       sb.from("patient_allergy").select("allergen_name, allergen_type, severity, reaction, patient(person(first_name, last_name))"),
       sb.from("doctor").select("doctor_id, qualification, doctor_grade, pmdc_registration_no, consultation_fee, specialty(specialty_name), staff(person(first_name, last_name))").order("doctor_id"),
       sb.from("v_licence_expiry").select("*"),
@@ -342,7 +342,19 @@ window.toggleBed = async function(bedId, bedNo, currentStatus) {
 function renderPatients(rows) {
   document.getElementById("tblPatients").innerHTML = rows.map(r => {
     const p = r.person || {};
-    return `<tr class="hover:bg-slate-50"><td class="px-4 py-3 font-mono text-xs text-purple-700 font-semibold">${r.national_health_no || "—"}</td><td class="px-4 py-3 font-semibold">${p.first_name || ""} ${p.last_name || ""}</td><td class="px-4 py-3 font-mono text-xs">${p.cnic || "—"}</td><td class="px-4 py-3">${badge(r.blood_group, "red")}</td><td class="px-4 py-3">${badge(r.patient_status, statusTone(r.patient_status))}</td></tr>`;
+    const urduLine = p.full_name_ur
+      ? `<div dir="rtl" class="urdu-text text-xs text-purple-700 font-normal mt-0.5 text-left">${p.full_name_ur}</div>`
+      : "";
+    const langTag = p.preferred_language
+      ? `<span class="inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mt-0.5">${p.preferred_language}</span>`
+      : "";
+    return `<tr class="hover:bg-slate-50">
+      <td class="px-4 py-3 font-mono text-xs text-purple-700 font-semibold">${r.national_health_no || "—"}</td>
+      <td class="px-4 py-3"><div class="font-semibold text-slate-900">${p.first_name || ""} ${p.last_name || ""}</div>${urduLine}${langTag}</td>
+      <td class="px-4 py-3 font-mono text-xs">${p.cnic || "—"}</td>
+      <td class="px-4 py-3">${badge(r.blood_group, "red")}</td>
+      <td class="px-4 py-3">${badge(r.patient_status, statusTone(r.patient_status))}</td>
+    </tr>`;
   }).join("") || emptyRow(5);
 }
 
@@ -444,6 +456,9 @@ document.getElementById("patientForm").addEventListener("submit", async e => {
   const { data: personData, error: pErr } = await sb.from("person").insert({
     city_id: 1, identity_status: "Verified", cnic: fd.get("cnic"),
     first_name: fd.get("first_name"), last_name: fd.get("last_name"),
+    full_name_ur: (fd.get("full_name_ur") || "").trim() || null,
+    address_ur: (fd.get("address_ur") || "").trim() || null,
+    preferred_language: fd.get("preferred_language") || "Urdu",
     gender: fd.get("gender"), created_by: actor
   }).select("person_id").single();
 
@@ -629,7 +644,7 @@ document.getElementById("patientSearch").addEventListener("input", e => {
   const q = e.target.value.toLowerCase();
   renderPatients((liveCache.patients || []).filter(r => {
     const p = r.person || {};
-    return `${p.first_name || ""} ${p.last_name || ""} ${p.cnic || ""} ${r.national_health_no || ""}`.toLowerCase().includes(q);
+    return `${p.first_name || ""} ${p.last_name || ""} ${p.full_name_ur || ""} ${p.preferred_language || ""} ${p.cnic || ""} ${r.national_health_no || ""}`.toLowerCase().includes(q);
   }));
 });
 
