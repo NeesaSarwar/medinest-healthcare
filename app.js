@@ -888,7 +888,9 @@ window.askBot = async function(question) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, dbContext })
     });
-    const data = await res.json();
+    const rawText = await res.text();
+    let data = {};
+    try { data = JSON.parse(rawText); } catch (_) {}
     const el = document.getElementById(thinkingId);
     if (el) el.remove();
 
@@ -899,14 +901,33 @@ window.askBot = async function(question) {
       appendChat("bot", `<span class="text-[10px] font-bold text-purple-600 uppercase">✨ Gemini Live DB</span><div dir="auto" class="mt-1 leading-relaxed">${formatted}</div>`);
       return;
     }
-    throw new Error(data.error || "Fallback");
-  } catch (_) {
+    throw new Error(data.error || `HTTP ${res.status} from /api/chat`);
+  } catch (err) {
     const el = document.getElementById(thinkingId);
     if (el) el.remove();
-    // Graceful fallback if API key isn't active yet
     const q = question.toLowerCase();
     const avail = (liveCache.beds || []).filter(b => b.status === "Available");
-    appendChat("bot", `<em>(Local DB mode)</em> Currently <strong>${(liveCache.facilities || []).length}</strong> facilities and <strong>${avail.length}</strong> available beds are live in MediNest.`);
+    let localReply = "";
+    if (/^(hi|hello|hey|salam|assalam|سلام)/.test(q.trim())) {
+      localReply = `Hello! I'm MediNest AI. You can ask me about <strong>free beds</strong>, <strong>doctors</strong>, <strong>appointments</strong>, <strong>Islamabad/Rawalpindi hospitals</strong>, <strong>dengue cases</strong>, or <strong>safety alerts</strong>.`;
+    } else if (q.includes("appoint") || q.includes("book")) {
+      const docs = (liveCache.doctors || []).slice(0, 4).map(d => {
+        const p = d.staff && d.staff.person;
+        return `• <strong>Dr. ${p ? p.first_name + " " + (p.last_name || "") : "Specialist"}</strong> (${d.specialty ? d.specialty.specialty_name : ""}) — PKR ${fmtMoney(d.consultation_fee)}`;
+      }).join("<br/>");
+      localReply = `To book an appointment, open the <strong>Appointments &amp; Referrals</strong> tab.<br/>Available specialists:<br/>${docs}`;
+    } else if (q.includes("bed")) {
+      localReply = `<strong>🛏️ Available Beds (${avail.length}):</strong><br/>` +
+        avail.slice(0, 6).map(b => `• <strong>${b.bed_no}</strong> (${b.ward ? b.ward.ward_name : ""}) — ${b.bed_type}, PKR ${fmtMoney(b.daily_charge)}/day`).join("<br/>");
+    } else if (q.includes("doc")) {
+      localReply = `<strong>🩺 Specialists (${(liveCache.doctors || []).length}):</strong><br/>` +
+        (liveCache.doctors || []).slice(0, 6).map(d => `• <strong>Dr. ${d.staff?.person?.first_name || ""} ${d.staff?.person?.last_name || ""}</strong> (${d.qualification || "MBBS"}, ${d.specialty?.specialty_name || ""}) — PKR ${fmtMoney(d.consultation_fee)}`).join("<br/>");
+    } else if (q.includes("alert") || q.includes("lab") || q.includes("licen")) {
+      localReply = `<strong>🚨 Active Alerts:</strong> ${(liveCache.critLabs || []).length} critical lab(s) and ${(liveCache.licences || []).length} expiring licence(s).`;
+    } else {
+      localReply = `Currently <strong>${(liveCache.facilities || []).length}</strong> facilities and <strong>${avail.length}</strong> available beds are live in MediNest.`;
+    }
+    appendChat("bot", `${localReply}<div class="mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-rose-600">⚠️ Gemini API fallback: ${err.message}</div>`);
   }
 };
 
