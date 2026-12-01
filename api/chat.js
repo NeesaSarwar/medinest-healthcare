@@ -7,13 +7,14 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
-    return res.status(500).json({ error: "GEMINI_API_KEY is not configured in Vercel Environment Variables." });
+    return res.status(500).json({ error: "GEMINI_API_KEY is missing in Vercel Environment Variables (add it in Settings → Environment Variables and redeploy)." });
   }
 
   try {
-    const { question, dbContext } = req.body || {};
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    const { question, dbContext } = body;
     if (!question) {
       return res.status(400).json({ error: "Missing question" });
     }
@@ -28,42 +29,53 @@ LANGUAGE RULE (VERY IMPORTANT):
 
 DATA RULE:
 - Answer accurately using ONLY the live PostgreSQL database snapshot provided below.
-- If asked about hospitals in Islamabad or Rawalpindi, list matching hospitals with their area, phone, and bed availability.
+- If the user greets you (e.g. "hi", "salam"), greet them warmly and briefly mention what you can help with (hospitals in Islamabad/Rawalpindi, free beds, doctors, appointments, patients, alerts).
+- If the user asks to book an appointment, list the available doctors/fees from the snapshot and guide them to open the "Appointments & Referrals" tab.
 - Keep responses concise (3-6 short bullet points or 2-3 sentences), warm, and easy to read.
 
 LIVE MEDINEST DATABASE SNAPSHOT:
 ${JSON.stringify(dbContext || {}, null, 2)}`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `${systemPrompt}\n\nUSER QUESTION: ${question}` }]
-            }
-          ],
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 700
-          }
-        })
-      }
-    );
+    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    let lastError = "Gemini API error";
 
-    const data = await response.json();
-    if (!response.ok) {
-      return res.status(response.status).json({ error: data.error?.message || "Gemini API error" });
+    for (const model of models) {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: `${systemPrompt}\n\nUSER QUESTION: ${question}` }]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.3,
+              maxOutputTokens: 700
+            }
+          })
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        const reply =
+          data?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") ||
+          "I couldn't generate a response right now.";
+        return res.status(200).json({ reply, model });
+      }
+
+      lastError = `${model} (${response.status}): ${data?.error?.message || "API error"}`;
+      // Only try next model if this model wasn't found / unavailable
+      if (response.status !== 404 && response.status !== 503) {
+        return res.status(response.status).json({ error: lastError });
+      }
     }
 
-    const reply =
-      data?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") ||
-      "I couldn't generate a response right now.";
-
-    return res.status(200).json({ reply });
+    return res.status(502).json({ error: lastError });
   } catch (err) {
     return res.status(500).json({ error: err.message || "Server error" });
   }
