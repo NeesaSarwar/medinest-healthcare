@@ -39,7 +39,7 @@ function initSupabase() {
 function badge(text, tone = "slate") {
   const map = {
     green: "bg-emerald-100 text-emerald-800", red: "bg-rose-100 text-rose-800",
-    amber: "bg-amber-100 text-amber-800", purple: "bg-purple-100 text-purple-800",
+    amber: "bg-amber-100 text-amber-800", purple: "bg-purple-100 text-teal-800",
     blue: "bg-sky-100 text-sky-800", slate: "bg-slate-100 text-slate-700"
   };
   return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${map[tone] || map.slate}">${text}</span>`;
@@ -87,7 +87,7 @@ async function performLogin(username) {
 
   const { data, error } = await sb
     .from("user_account")
-    .select("user_id, person_id, username, account_status, person(first_name, last_name), role(role_name)")
+    .select("user_id, person_id, username, password_hash, account_status, person(first_name, last_name), role(role_name)")
     .eq("username", username.trim())
     .single();
 
@@ -146,7 +146,7 @@ function applyLoggedInUI() {
 
   const isAdmin = currentUser.role_name === "SystemAdmin" || currentUser.role_name === "FacilityAdmin";
   badgeEl.className = isAdmin
-    ? "flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-50 border border-purple-200 text-xs font-semibold text-purple-800"
+    ? "flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800"
     : "flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-800";
 
   // Show only tabs allowed for this role
@@ -204,9 +204,9 @@ async function loadAllData() {
       sb.from("bed").select("bed_id, bed_no, bed_type, status, daily_charge, ward(ward_name, facility_id, healthcare_facility(facility_name))").order("bed_id"),
       sb.from("patient").select("patient_id, national_health_no, blood_group, patient_status, person(first_name, last_name, full_name_ur, address_ur, preferred_language, cnic, gender)").order("patient_id"),
       sb.from("patient_allergy").select("allergen_name, allergen_type, severity, reaction, patient(person(first_name, last_name))"),
-      sb.from("doctor").select("doctor_id, qualification, doctor_grade, pmdc_registration_no, consultation_fee, specialty(specialty_name), staff(person(first_name, last_name))").order("doctor_id"),
+      sb.from("doctor").select("doctor_id, qualification, doctor_grade, pmdc_registration_no, consultation_fee, rating, review_count, duty_status, duty_shift, current_hospital_id, specialty(specialty_name), staff(person(first_name, last_name))").order("doctor_id"),
       sb.from("v_licence_expiry").select("*"),
-      sb.from("consultation_schedule").select("schedule_id, room_no, start_time, end_time, doctor(staff(person(first_name, last_name)))"),
+      sb.from("consultation_schedule").select("schedule_id, doctor_id, facility_id, room_no, start_time, end_time, healthcare_facility(facility_name), doctor(staff(person(first_name, last_name)))"),
       sb.from("appointment").select("appointment_id, appointment_date, start_time, created_by, status, patient(person(first_name, last_name))").order("appointment_date", { ascending: false }),
       sb.from("v_unverified_critical_labs").select("*"),
       sb.from("v_expiring_stock").select("*"),
@@ -310,7 +310,7 @@ function renderCharts(occupancy, diagnoses, revenue) {
     type: "bar",
     data: {
       labels: occupancy.map(r => r.facility_name.replace(" Hospital", "")),
-      datasets: [{ label: "Occupancy %", data: occupancy.map(r => Number(r.occupancy_rate_pct || 0)), backgroundColor: "#7C3AED", borderRadius: 6 }]
+      datasets: [{ label: "Occupancy %", data: occupancy.map(r => Number(r.occupancy_rate_pct || 0)), backgroundColor: "#0D9488", borderRadius: 6 }]
     },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } }
   });
@@ -347,7 +347,7 @@ function renderUtilization(rows) {
 function renderFacilities(rows) {
   document.getElementById("tblFacilities").innerHTML = rows.map(r => {
     const mapLink = r.latitude && r.longitude
-      ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}" target="_blank" class="text-purple-600 hover:underline font-semibold">📍 Open Map</a>`
+      ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}" target="_blank" class="text-teal-600 hover:underline font-semibold">📍 Open Map</a>`
       : "—";
     return `<tr class="hover:bg-slate-50">
       <td class="px-4 py-3 font-mono text-xs text-slate-500">${r.facility_code}</td>
@@ -364,7 +364,7 @@ function renderBedGrid(rows) {
   document.getElementById("bedGrid").innerHTML = rows.map(b => {
     const canToggle = b.status === "Available" || b.status === "Occupied";
     return `<button ${canToggle ? `onclick="toggleBed(${b.bed_id}, '${b.bed_no}', '${b.status}')"` : "disabled"}
-      class="p-3.5 rounded-xl border text-left transition ${canToggle ? "hover:border-purple-400 hover:shadow-sm cursor-pointer" : "opacity-75 cursor-not-allowed"} bg-slate-50 border-slate-200">
+      class="p-3.5 rounded-xl border text-left transition ${canToggle ? "hover:border-teal-400 hover:shadow-sm cursor-pointer" : "opacity-75 cursor-not-allowed"} bg-slate-50 border-slate-200">
       <div class="flex items-center justify-between mb-1.5"><span class="font-bold text-slate-900 text-sm">${b.bed_no}</span>${badge(b.status, statusTone(b.status))}</div>
       <p class="text-[11px] text-slate-500 truncate">${b.ward ? b.ward.ward_name : ""}</p>
       <p class="text-[11px] text-slate-400 mt-0.5">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</p>
@@ -389,13 +389,13 @@ function renderPatients(rows) {
   document.getElementById("tblPatients").innerHTML = rows.map(r => {
     const p = r.person || {};
     const urduLine = p.full_name_ur
-      ? `<div dir="rtl" class="urdu-text text-xs text-purple-700 font-normal mt-0.5 text-left">${p.full_name_ur}</div>`
+      ? `<div dir="rtl" class="urdu-text text-xs text-teal-700 font-normal mt-0.5 text-left">${p.full_name_ur}</div>`
       : "";
     const langTag = p.preferred_language
       ? `<span class="inline-block text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mt-0.5">${p.preferred_language}</span>`
       : "";
     return `<tr class="hover:bg-slate-50">
-      <td class="px-4 py-3 font-mono text-xs text-purple-700 font-semibold">${r.national_health_no || "—"}</td>
+      <td class="px-4 py-3 font-mono text-xs text-teal-700 font-semibold">${r.national_health_no || "—"}</td>
       <td class="px-4 py-3"><div class="font-semibold text-slate-900">${p.first_name || ""} ${p.last_name || ""}</div>${urduLine}${langTag}</td>
       <td class="px-4 py-3 font-mono text-xs">${p.cnic || "—"}</td>
       <td class="px-4 py-3">${badge(r.blood_group, "red")}</td>
@@ -455,7 +455,7 @@ function populateBookingDropdowns(patients, schedules, facilities) {
 function renderAppointments(rows) {
   document.getElementById("tblAppointments").innerHTML = rows.map(r => {
     const p = (r.patient && r.patient.person) || {};
-    return `<tr class="hover:bg-slate-50"><td class="px-4 py-3 font-mono text-xs">${r.appointment_date}</td><td class="px-4 py-3 font-semibold">${(r.start_time || "").slice(0,5)}</td><td class="px-4 py-3 font-semibold">${p.first_name || ""} ${p.last_name || ""}</td><td class="px-4 py-3 font-mono text-xs text-purple-700">${r.created_by || "system"}</td><td class="px-4 py-3">${badge(r.status, statusTone(r.status))}</td></tr>`;
+    return `<tr class="hover:bg-slate-50"><td class="px-4 py-3 font-mono text-xs">${r.appointment_date}</td><td class="px-4 py-3 font-semibold">${(r.start_time || "").slice(0,5)}</td><td class="px-4 py-3 font-semibold">${p.first_name || ""} ${p.last_name || ""}</td><td class="px-4 py-3 font-mono text-xs text-teal-700">${r.created_by || "system"}</td><td class="px-4 py-3">${badge(r.status, statusTone(r.status))}</td></tr>`;
   }).join("") || emptyRow(5);
 }
 
@@ -483,7 +483,7 @@ function renderAuditLog(rows) {
   document.getElementById("tblAuditLog").innerHTML = rows.map(r => `
     <tr class="hover:bg-slate-50">
       <td class="px-4 py-3 font-mono text-[11px] text-slate-500">${new Date(r.changed_at).toLocaleString()}</td>
-      <td class="px-4 py-3 font-semibold text-purple-700">${r.user_account ? r.user_account.username : "system"}</td>
+      <td class="px-4 py-3 font-semibold text-teal-700">${r.user_account ? r.user_account.username : "system"}</td>
       <td class="px-4 py-3 font-mono text-xs">${r.table_name}</td>
       <td class="px-4 py-3 font-mono text-xs">#${r.record_key}</td>
       <td class="px-4 py-3">${badge(r.action_type, "purple")}</td>
@@ -603,7 +603,7 @@ function appendChat(role, html) {
   const box = document.getElementById("chatMessages");
   const div = document.createElement("div");
   div.className = role === "user"
-    ? "ml-8 bg-purple-600 text-white rounded-xl p-2.5 text-right"
+    ? "ml-8 bg-teal-600 text-white rounded-xl p-2.5 text-right"
     : "mr-4 bg-white border border-slate-200 rounded-xl p-3 text-slate-700";
   div.innerHTML = html;
   box.appendChild(div);
@@ -789,9 +789,9 @@ function renderCityFacilities(cityFilter) {
             </div>
           </div>
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-            <button onclick="focusFacilityOnMap(${f.latitude || 0}, ${f.longitude || 0})" class="text-purple-700 font-semibold hover:underline">🎯 Map</button>
+            <button onclick="focusFacilityOnMap(${f.latitude || 0}, ${f.longitude || 0})" class="text-teal-700 font-semibold hover:underline">🎯 Map</button>
             <button onclick="selectHospitalBeds(${f.facility_id})" class="text-emerald-700 font-semibold hover:underline">🛏️ View Beds</button>
-            <a href="${gmaps}" target="_blank" class="px-2.5 py-1 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold">Directions ↗</a>
+            <a href="${gmaps}" target="_blank" class="px-2.5 py-1 rounded-md bg-teal-50 hover:bg-purple-100 text-teal-700 font-semibold">Directions ↗</a>
           </div>
         </div>`;
     }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-6">No facilities found for ${cityFilter}.</div>`;
@@ -802,10 +802,10 @@ function renderCityFacilities(cityFilter) {
     const cn = (f.city && f.city.city_name) || "—";
     const bc = getFacilityBedCounts(f);
     const mapLink = f.latitude && f.longitude
-      ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${f.latitude},${f.longitude}" target="_blank" class="text-purple-600 hover:underline font-semibold">📍 Directions</a>`
+      ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${f.latitude},${f.longitude}" target="_blank" class="text-teal-600 hover:underline font-semibold">📍 Directions</a>`
       : "—";
     return `<tr class="hover:bg-slate-50">
-      <td class="px-4 py-3 font-semibold text-purple-700">${cn}</td>
+      <td class="px-4 py-3 font-semibold text-teal-700">${cn}</td>
       <td class="px-4 py-3 font-semibold text-slate-900">${f.facility_name}</td>
       <td class="px-4 py-3">${badge(f.facility_type, statusTone(f.facility_type))}</td>
       <td class="px-4 py-3 text-xs text-slate-600">${f.area || "—"}<br/><span class="font-mono text-[11px]">${f.contact_phone || ""}</span></td>
@@ -827,10 +827,10 @@ window.focusFacilityOnMap = function(lat, lng) {
 document.querySelectorAll(".city-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".city-btn").forEach(b => {
-      b.classList.remove("bg-purple-600", "text-white", "shadow-sm");
+      b.classList.remove("bg-teal-600", "text-white", "shadow-sm");
       b.classList.add("bg-slate-100", "text-slate-700");
     });
-    btn.classList.add("bg-purple-600", "text-white", "shadow-sm");
+    btn.classList.add("bg-teal-600", "text-white", "shadow-sm");
     btn.classList.remove("bg-slate-100", "text-slate-700");
     renderCityFacilities(btn.dataset.city);
   });
@@ -898,7 +898,7 @@ window.askBot = async function(question) {
       const formatted = data.reply
         .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
         .replace(/\n/g, "<br/>");
-      appendChat("bot", `<span class="text-[10px] font-bold text-purple-600 uppercase">✨ Gemini Live DB</span><div dir="auto" class="mt-1 leading-relaxed">${formatted}</div>`);
+      appendChat("bot", `<span class="text-[10px] font-bold text-teal-600 uppercase">✨ Gemini Live DB</span><div dir="auto" class="mt-1 leading-relaxed">${formatted}</div>`);
       return;
     }
     throw new Error(data.error || `HTTP ${res.status} from /api/chat`);
@@ -1032,11 +1032,11 @@ async function renderFilteredBedGrid() {
       ? `https://www.google.com/maps/search/?api=1&query=${hospital.latitude},${hospital.longitude}`
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hospName + " " + cityName)}`;
     banner.innerHTML = `
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-purple-50/60 border border-purple-100">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-teal-50/60 border border-teal-100">
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-bold text-slate-900 text-sm">${hospName}</span>
-            ${cityName ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-purple-700 border border-purple-200">📍 ${cityName}</span>` : ""}
+            ${cityName ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-teal-700 border border-teal-200">📍 ${cityName}</span>` : ""}
           </div>
           <p class="text-xs text-slate-600 mt-1">
             <span class="font-semibold text-emerald-700">${availCount} Available</span> ·
@@ -1045,7 +1045,7 @@ async function renderFilteredBedGrid() {
           </p>
         </div>
         <a href="${mapsUrl}" target="_blank" rel="noopener"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-purple-700 border border-purple-200 hover:bg-purple-600 hover:text-white transition self-start sm:self-center">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-teal-700 border border-teal-200 hover:bg-teal-600 hover:text-white transition self-start sm:self-center">
           🗺️ Google Maps
         </a>
       </div>`;
@@ -1070,12 +1070,12 @@ async function renderFilteredBedGrid() {
     const cardsHtml = info.beds.map(b => {
       const canToggle = b.status === "Available" || b.status === "Occupied";
       return `<button ${canToggle ? `onclick="toggleBed(${b.bed_id}, '${b.bed_no}', '${b.status}')"` : "disabled"}
-        class="p-4 rounded-xl border text-left transition ${canToggle ? "hover:border-purple-400 hover:shadow-sm cursor-pointer bg-white" : "opacity-75 cursor-not-allowed bg-slate-50"} border-slate-200 flex flex-col justify-between gap-2">
+        class="p-4 rounded-xl border text-left transition ${canToggle ? "hover:border-teal-400 hover:shadow-sm cursor-pointer bg-white" : "opacity-75 cursor-not-allowed bg-slate-50"} border-slate-200 flex flex-col justify-between gap-2">
         <div class="flex items-center justify-between gap-2">
           <span class="font-bold text-slate-900 text-sm whitespace-nowrap">${b.bed_no}</span>
           <span class="whitespace-nowrap">${badge(b.status, statusTone(b.status))}</span>
         </div>
-        <div class="text-[11px] text-purple-700 font-medium">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</div>
+        <div class="text-[11px] text-teal-700 font-medium">${b.bed_type} · PKR ${fmtMoney(b.daily_charge)}/day</div>
       </button>`;
     }).join("");
 
@@ -1214,7 +1214,7 @@ async function loadDoctorPortal() {
         </div>
         ${badge(c.type, statusTone(c.type))}
       </div>
-      <div class="text-xs text-purple-700 font-medium pt-2 border-t border-slate-200/70">
+      <div class="text-xs text-teal-700 font-medium pt-2 border-t border-slate-200/70">
         ${c.schedules.length ? c.schedules.join(" · ") : "Active staff assignment on roster"}
       </div>
     </div>
@@ -1242,7 +1242,7 @@ async function loadDoctorPortal() {
     const s = schedLookup.get(a.schedule_id);
     const facName = (s && s.healthcare_facility && s.healthcare_facility.facility_name) || "OPD";
     const roomStr = s && s.room_no ? `Room ${s.room_no}` : "";
-    const urduSub = pat.full_name_ur ? `<div dir="rtl" class="urdu-text text-[11px] text-purple-700 text-left">${pat.full_name_ur}</div>` : "";
+    const urduSub = pat.full_name_ur ? `<div dir="rtl" class="urdu-text text-[11px] text-teal-700 text-left">${pat.full_name_ur}</div>` : "";
     const isCancelled = a.status === "Cancelled";
     const isConfirmed = a.status === "Confirmed";
 
@@ -1317,7 +1317,474 @@ document.getElementById("docSaveFeeBtn")?.addEventListener("click", async () => 
     const msgEl = document.getElementById("docApptActionMsg");
     if (msgEl) {
       msgEl.textContent = `✅ Fee updated to PKR ${fmtMoney(feeVal)} in PostgreSQL`;
-      msgEl.className = "text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200";
+      msgEl.className = "text-xs font-semibold px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700 border border-teal-200";
     }
   }
+});
+
+
+// ================= V4 CINEMATIC TOASTS, PASSWORD CHANGE & HOSPITAL DOCTOR DIRECTORY =================
+function showToast(message, tone = "teal") {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const tones = {
+    teal: "bg-slate-900 text-white border-teal-500/40",
+    green: "bg-emerald-900 text-white border-emerald-400/40",
+    amber: "bg-amber-900 text-white border-amber-400/40",
+    red: "bg-rose-900 text-white border-rose-400/40"
+  };
+  const el = document.createElement("div");
+  el.className = `toast-enter pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs font-semibold flex items-center gap-2 ${tones[tone] || tones.teal}`;
+  el.innerHTML = `<span>${message}</span>`;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.3s"; setTimeout(() => el.remove(), 320); }, 3200);
+}
+
+// --- Password Change Modal ---
+const pwdModal = document.getElementById("passwordModal");
+const openPwdModal = () => {
+  if (!pwdModal) return;
+  document.getElementById("changePasswordForm")?.reset();
+  const msg = document.getElementById("pwdMsg");
+  if (msg) msg.classList.add("hidden");
+  pwdModal.classList.remove("hidden");
+};
+const closePwdModal = () => pwdModal?.classList.add("hidden");
+
+document.getElementById("openPasswordBtn")?.addEventListener("click", openPwdModal);
+document.getElementById("closePasswordModal")?.addEventListener("click", closePwdModal);
+document.getElementById("cancelPasswordBtn")?.addEventListener("click", closePwdModal);
+pwdModal?.addEventListener("click", e => { if (e.target === pwdModal) closePwdModal(); });
+
+document.getElementById("changePasswordForm")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!sb || !currentUser) return;
+  const nw = document.getElementById("pwdNew").value.trim();
+  const cnf = document.getElementById("pwdConfirm").value.trim();
+  const msg = document.getElementById("pwdMsg");
+
+  if (nw.length < 6) {
+    msg.className = "p-3 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-700";
+    msg.textContent = "New password must be at least 6 characters.";
+    msg.classList.remove("hidden");
+    return;
+  }
+  if (nw !== cnf) {
+    msg.className = "p-3 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-700";
+    msg.textContent = "New password and confirmation do not match.";
+    msg.classList.remove("hidden");
+    return;
+  }
+
+  let hashed = nw;
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nw));
+    hashed = "sha256:" + Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (_) {}
+
+  const { error } = await sb
+    .from("user_account")
+    .update({ password_hash: hashed })
+    .eq("user_id", currentUser.user_id);
+
+  if (error) {
+    msg.className = "p-3 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-700";
+    msg.textContent = `Could not update password: ${error.message}`;
+    msg.classList.remove("hidden");
+    return;
+  }
+
+  await logAudit("user_account", currentUser.user_id, "UPDATE", `Portal password changed by ${currentUser.username}`);
+  closePwdModal();
+  showToast("🔐 Password updated live in PostgreSQL & logged to Audit Trail!", "green");
+});
+
+// --- Hospital-by-Hospital Doctor Directory with Live Star Ratings ---
+let doctorHospitalMap = new Map();
+let selectedDocHospitalId = "ALL";
+let activeModalDoctor = null;
+
+async function syncDoctorHospitalLinks() {
+  doctorHospitalMap = new Map();
+  if (!sb) return;
+  const { data: assigns } = await sb.from("staff_assignment").select("staff_id, facility_id");
+  (assigns || []).forEach(a => {
+    if (!doctorHospitalMap.has(a.staff_id)) doctorHospitalMap.set(a.staff_id, new Set());
+    doctorHospitalMap.get(a.staff_id).add(Number(a.facility_id));
+  });
+  (liveCache.schedules || []).forEach(s => {
+    if (s.doctor_id && s.facility_id) {
+      if (!doctorHospitalMap.has(s.doctor_id)) doctorHospitalMap.set(s.doctor_id, new Set());
+      doctorHospitalMap.get(s.doctor_id).add(Number(s.facility_id));
+    }
+  });
+}
+
+function buildDoctorDirectoryControls() {
+  const hospitals = (liveCache.facilities || []).filter(f => f.facility_type === "Hospital");
+  const sel = document.getElementById("docHospitalSelect");
+  const pills = document.getElementById("docHospitalPills");
+  if (!sel || !pills) return;
+
+  sel.innerHTML = `<option value="ALL">All Hospitals (${hospitals.length})</option>` +
+    hospitals.map(h => `<option value="${h.facility_id}">${h.facility_name}</option>`).join("");
+  sel.value = selectedDocHospitalId;
+
+  const allActive = selectedDocHospitalId === "ALL";
+  let pillsHtml = `<button type="button" onclick="selectDoctorHospital('ALL')" class="px-3 py-1.5 rounded-full text-xs font-semibold transition ${allActive ? "bg-teal-600 text-white shadow-sm" : "bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-800"}">🌐 All Hospitals</button>`;
+  pillsHtml += hospitals.map(h => {
+    const active = String(selectedDocHospitalId) === String(h.facility_id);
+    const shortName = h.facility_name.length > 26 ? h.facility_name.slice(0, 24) + "…" : h.facility_name;
+    return `<button type="button" onclick="selectDoctorHospital('${h.facility_id}')" title="${h.facility_name}"
+      class="px-3 py-1.5 rounded-full text-xs font-semibold transition ${active ? "bg-teal-600 text-white shadow-sm" : "bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-800"}">
+      🏥 ${shortName}
+    </button>`;
+  }).join("");
+  pills.innerHTML = pillsHtml;
+}
+
+window.selectDoctorHospital = function(facId) {
+  selectedDocHospitalId = String(facId);
+  const sel = document.getElementById("docHospitalSelect");
+  if (sel) sel.value = selectedDocHospitalId;
+  buildDoctorDirectoryControls();
+  renderDoctorCards();
+};
+
+function renderDoctorCards() {
+  const grid = document.getElementById("docCardsGrid");
+  const summary = document.getElementById("docDirectorySummary");
+  if (!grid) return;
+
+  const q = (document.getElementById("docSearchInput")?.value || "").trim().toLowerCase();
+  const facLookup = new Map((liveCache.facilities || []).map(f => [Number(f.facility_id), f.facility_name]));
+
+  let docs = liveCache.doctors || [];
+  if (selectedDocHospitalId !== "ALL") {
+    const targetId = Number(selectedDocHospitalId);
+    docs = docs.filter(d => {
+      const set = doctorHospitalMap.get(d.doctor_id);
+      return set && set.has(targetId);
+    });
+  }
+  if (q) {
+    docs = docs.filter(d => {
+      const p = d.staff && d.staff.person;
+      const str = `${p ? p.first_name + " " + (p.last_name || "") : ""} ${d.qualification || ""} ${d.specialty?.specialty_name || ""} ${d.pmdc_registration_no || ""}`.toLowerCase();
+      return str.includes(q);
+    });
+  }
+
+  if (summary) {
+    const hospLabel = selectedDocHospitalId === "ALL" ? "all hospitals" : (facLookup.get(Number(selectedDocHospitalId)) || "selected hospital");
+    summary.textContent = `Showing ${docs.length} specialist(s) at ${hospLabel} · Click any card for profile & live star rating`;
+  }
+
+  grid.innerHTML = docs.map(d => {
+    const p = (d.staff && d.staff.person) || {};
+    const fullName = `Dr. ${p.first_name || ""} ${p.last_name || ""}`.trim();
+    const initials = `${(p.first_name || "D")[0]}${(p.last_name || "R")[0]}`.toUpperCase();
+    const ratingVal = Number(d.rating || 4.7).toFixed(1);
+    const revCount = d.review_count != null ? d.review_count : 32;
+    const facIds = Array.from(doctorHospitalMap.get(d.doctor_id) || []);
+    const facBadges = facIds.slice(0, 2).map(id => {
+      const n = facLookup.get(id) || "";
+      return n ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium truncate max-w-[160px]">${n}</span>` : "";
+    }).join("") + (facIds.length > 2 ? `<span class="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10px] font-semibold">+${facIds.length - 2} more</span>` : "");
+
+    return `<div onclick="openDoctorModal(${d.doctor_id})" class="glass-card float-card rounded-2xl p-4 cursor-pointer flex flex-col justify-between gap-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-900 to-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">${initials}</div>
+          <div class="min-w-0">
+            <h4 class="font-bold text-slate-900 text-sm truncate">${fullName}</h4>
+            <p class="text-[11px] font-semibold text-teal-700 truncate">${d.specialty?.specialty_name || "Specialist"}</p>
+            <p class="text-[11px] text-slate-500 truncate">${d.qualification || "MBBS"} · ${d.doctor_grade || "Consultant"}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">
+            ★ ${ratingVal}
+          </div>
+          <div class="text-[10px] text-slate-400 mt-0.5">${revCount} reviews</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${facBadges || `<span class="text-[10px] text-slate-400">Hospital roster active</span>`}</div>
+      <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-xs">
+        <span class="font-bold text-slate-800">PKR ${fmtMoney(d.consultation_fee)} <span class="text-[10px] font-normal text-slate-400">/ visit</span></span>
+        <span class="text-teal-700 font-semibold text-[11px]">Profile &amp; Rate ★ →</span>
+      </div>
+    </div>`;
+  }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-10 border border-dashed border-slate-200 rounded-2xl">No doctors assigned to this hospital filter yet. Run the v4 Scale-Up SQL script in Supabase to populate hospital rosters!</div>`;
+}
+
+window.openDoctorModal = function(doctorId) {
+  const doc = (liveCache.doctors || []).find(d => d.doctor_id === doctorId);
+  if (!doc) return;
+  activeModalDoctor = doc;
+  const p = (doc.staff && doc.staff.person) || {};
+  const fullName = `Dr. ${p.first_name || ""} ${p.last_name || ""}`.trim();
+  const initials = `${(p.first_name || "D")[0]}${(p.last_name || "R")[0]}`.toUpperCase();
+  const ratingVal = Number(doc.rating || 4.7).toFixed(1);
+  const revCount = doc.review_count != null ? doc.review_count : 32;
+  const facLookup = new Map((liveCache.facilities || []).map(f => [Number(f.facility_id), f.facility_name]));
+  const facIds = Array.from(doctorHospitalMap.get(doc.doctor_id) || []);
+
+  document.getElementById("dmAvatar").textContent = initials;
+  document.getElementById("dmName").textContent = fullName;
+  document.getElementById("dmQualSpec").textContent = `${doc.qualification || "MBBS"} · ${doc.specialty?.specialty_name || "Specialist"}`;
+  document.getElementById("dmRatingBadge").textContent = `★ ${ratingVal} (${revCount} reviews)`;
+  document.getElementById("dmGrade").textContent = doc.doctor_grade || "Consultant";
+  document.getElementById("dmPmdc").textContent = doc.pmdc_registration_no || "—";
+  document.getElementById("dmFee").textContent = `PKR ${fmtMoney(doc.consultation_fee)}`;
+  document.getElementById("dmHospitals").innerHTML = facIds.length
+    ? facIds.map(id => `<span class="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold">🏥 ${facLookup.get(id) || "Hospital"}</span>`).join("")
+    : `<span class="text-slate-400">No hospitals assigned yet</span>`;
+  document.getElementById("dmStarHint").textContent = "Tap a star to submit rating";
+  document.querySelectorAll("#dmStarRow .star-btn").forEach(b => b.classList.replace("text-amber-400", "text-slate-300"));
+  document.getElementById("doctorDetailModal").classList.remove("hidden");
+};
+
+const docModal = document.getElementById("doctorDetailModal");
+document.getElementById("closeDoctorModal")?.addEventListener("click", () => docModal?.classList.add("hidden"));
+docModal?.addEventListener("click", e => { if (e.target === docModal) docModal.classList.add("hidden"); });
+
+document.querySelectorAll("#dmStarRow .star-btn").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    if (!sb || !activeModalDoctor) return;
+    const stars = Number(btn.dataset.star);
+    const oldRating = Number(activeModalDoctor.rating || 4.7);
+    const oldCount = Number(activeModalDoctor.review_count || 32);
+    const newCount = oldCount + 1;
+    const newRating = Number((((oldRating * oldCount) + stars) / newCount).toFixed(1));
+
+    document.querySelectorAll("#dmStarRow .star-btn").forEach(b => {
+      const n = Number(b.dataset.star);
+      b.classList.toggle("text-amber-400", n <= stars);
+      b.classList.toggle("text-slate-300", n > stars);
+    });
+
+    const { error } = await sb
+      .from("doctor")
+      .update({ rating: newRating, review_count: newCount })
+      .eq("doctor_id", activeModalDoctor.doctor_id);
+
+    if (error) {
+      document.getElementById("dmStarHint").textContent = `Run the v4 SQL script first (${error.message})`;
+      return;
+    }
+
+    activeModalDoctor.rating = newRating;
+    activeModalDoctor.review_count = newCount;
+    document.getElementById("dmRatingBadge").textContent = `★ ${newRating.toFixed(1)} (${newCount} reviews)`;
+    document.getElementById("dmStarHint").textContent = `Saved ${stars}★ rating live in PostgreSQL!`;
+    await logAudit("doctor", activeModalDoctor.doctor_id, "UPDATE", `Rated doctor ${stars}/5 (new avg ${newRating})`);
+    renderDoctorCards();
+    showToast(`⭐ Saved ${stars}-star rating (Avg: ${newRating})`, "amber");
+  });
+});
+
+document.getElementById("docHospitalSelect")?.addEventListener("change", e => selectDoctorHospital(e.target.value));
+document.getElementById("docSearchInput")?.addEventListener("input", renderDoctorCards);
+
+renderDoctors = async function() {
+  await syncDoctorHospitalLinks();
+  buildDoctorDirectoryControls();
+  renderDoctorCards();
+};
+
+
+// ================= 15-CITY DROPDOWN & LIVE "PRESENT TODAY" DOCTOR TRACKING =================
+let filterPresentTodayOnly = false;
+
+function populate15CityDropdown() {
+  const sel = document.getElementById("cityDropdownFilter");
+  if (!sel) return;
+  const cityCounts = new Map();
+  (liveCache.facilities || []).forEach(f => {
+    const cn = (f.city && f.city.city_name) || "Other";
+    cityCounts.set(cn, (cityCounts.get(cn) || 0) + 1);
+  });
+  const sortedCities = Array.from(cityCounts.keys()).sort();
+  sel.innerHTML = `<option value="All">All ${sortedCities.length} Cities (${(liveCache.facilities || []).length})</option>` +
+    sortedCities.map(c => `<option value="${c}">📍 ${c} (${cityCounts.get(c)})</option>`).join("");
+  if ([...sel.options].some(o => o.value === selectedCity)) {
+    sel.value = selectedCity;
+  }
+}
+
+document.getElementById("cityDropdownFilter")?.addEventListener("change", e => {
+  const chosen = e.target.value;
+  document.querySelectorAll(".city-btn").forEach(b => {
+    const match = b.dataset.city === chosen;
+    b.classList.toggle("bg-teal-600", match);
+    b.classList.toggle("text-white", match);
+    b.classList.toggle("shadow-sm", match);
+    b.classList.toggle("bg-slate-100", !match);
+    b.classList.toggle("text-slate-700", !match);
+  });
+  renderCityFacilities(chosen);
+  if (typeof populateBedHospitalDropdown === "function") {
+    populateBedHospitalDropdown(chosen);
+    renderFilteredBedGrid();
+  }
+});
+
+// Hook renderCityFacilities to keep the 15-city dropdown populated & synced
+const _origRenderCityFacilities = renderCityFacilities;
+renderCityFacilities = function(cityName) {
+  _origRenderCityFacilities(cityName);
+  populate15CityDropdown();
+  const sel = document.getElementById("cityDropdownFilter");
+  if (sel && [...sel.options].some(o => o.value === cityName)) sel.value = cityName;
+};
+
+// Toggle "Present Today Only" filter
+document.getElementById("docPresentTodayBtn")?.addEventListener("click", () => {
+  filterPresentTodayOnly = !filterPresentTodayOnly;
+  const btn = document.getElementById("docPresentTodayBtn");
+  if (btn) {
+    btn.className = filterPresentTodayOnly
+      ? "px-3 py-2 text-xs font-semibold rounded-xl border border-emerald-600 bg-emerald-600 text-white shadow-sm transition"
+      : "px-3 py-2 text-xs font-semibold rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white transition";
+  }
+  renderDoctorCards();
+});
+
+function dutyBadgeHtml(status, shift) {
+  const s = status || "On Duty";
+  const sh = shift ? ` · ${shift}` : "";
+  if (s === "On Duty")  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Present Today${sh}</span>`;
+  if (s === "On Call")  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">🟡 On Call${sh}</span>`;
+  if (s === "On Leave") return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">🔴 On Leave</span>`;
+  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">⚪ Off Duty</span>`;
+}
+
+// Enhance renderDoctorCards to show Live Today's Presence Banner + exact hospital today on every doctor card
+renderDoctorCards = function() {
+  const grid = document.getElementById("docCardsGrid");
+  const summary = document.getElementById("docDirectorySummary");
+  if (!grid) return;
+
+  const allDocs = liveCache.doctors || [];
+  const facLookup = new Map((liveCache.facilities || []).map(f => [Number(f.facility_id), f.facility_name]));
+
+  // Update Today's Presence Banner
+  const onDutyCnt = allDocs.filter(d => (d.duty_status || "On Duty") === "On Duty").length;
+  const onCallCnt = allDocs.filter(d => d.duty_status === "On Call").length;
+  const onLeaveCnt = allDocs.filter(d => d.duty_status === "On Leave").length;
+  const todayStr = new Date().toLocaleDateString("en-PK", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const titleEl = document.getElementById("todayPresenceTitle");
+  const statsEl = document.getElementById("todayPresenceStats");
+  if (titleEl) titleEl.textContent = `Live Doctor Presence · ${todayStr}`;
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 font-semibold">🟢 ${onDutyCnt} Present On Duty</span>
+      <span class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-200 font-semibold">🟡 ${onCallCnt} On Call</span>
+      <span class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 font-semibold">🔴 ${onLeaveCnt} On Leave</span>
+    `;
+  }
+
+  const q = (document.getElementById("docSearchInput")?.value || "").trim().toLowerCase();
+  let docs = allDocs;
+
+  if (selectedDocHospitalId !== "ALL") {
+    const targetId = Number(selectedDocHospitalId);
+    docs = docs.filter(d => {
+      const set = doctorHospitalMap.get(d.doctor_id);
+      return (set && set.has(targetId)) || Number(d.current_hospital_id) === targetId;
+    });
+  }
+  if (filterPresentTodayOnly) {
+    docs = docs.filter(d => {
+      const isPresent = (d.duty_status || "On Duty") === "On Duty" || d.duty_status === "On Call";
+      if (!isPresent) return false;
+      if (selectedDocHospitalId !== "ALL") {
+        return Number(d.current_hospital_id) === Number(selectedDocHospitalId);
+      }
+      return true;
+    });
+  }
+  if (q) {
+    docs = docs.filter(d => {
+      const p = d.staff && d.staff.person;
+      const todayHosp = facLookup.get(Number(d.current_hospital_id)) || "";
+      const str = `${p ? p.first_name + " " + (p.last_name || "") : ""} ${d.qualification || ""} ${d.specialty?.specialty_name || ""} ${todayHosp}`.toLowerCase();
+      return str.includes(q);
+    });
+  }
+
+  if (summary) {
+    const hospLabel = selectedDocHospitalId === "ALL" ? "all hospitals" : (facLookup.get(Number(selectedDocHospitalId)) || "selected hospital");
+    summary.textContent = `Showing ${docs.length} specialist(s) at ${hospLabel}${filterPresentTodayOnly ? " (Present Today)" : ""} · Click any card for profile, duty status & rating`;
+  }
+
+  grid.innerHTML = docs.map(d => {
+    const p = (d.staff && d.staff.person) || {};
+    const fullName = `Dr. ${p.first_name || ""} ${p.last_name || ""}`.trim();
+    const initials = `${(p.first_name || "D")[0]}${(p.last_name || "R")[0]}`.toUpperCase();
+    const ratingVal = Number(d.rating || 4.7).toFixed(1);
+    const revCount = d.review_count != null ? d.review_count : 32;
+    const todayHospName = facLookup.get(Number(d.current_hospital_id)) || "PIMS Islamabad";
+    const status = d.duty_status || "On Duty";
+    const shift = d.duty_shift || "Morning";
+
+    return `<div onclick="openDoctorModal(${d.doctor_id})" class="glass-card float-card rounded-2xl p-4 cursor-pointer flex flex-col justify-between gap-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-900 to-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">${initials}</div>
+          <div class="min-w-0">
+            <h4 class="font-bold text-slate-900 text-sm truncate">${fullName}</h4>
+            <p class="text-[11px] font-semibold text-teal-700 truncate">${d.specialty?.specialty_name || "Specialist"}</p>
+            <p class="text-[11px] text-slate-500 truncate">${d.qualification || "MBBS"} · ${d.doctor_grade || "Consultant"}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold">★ ${ratingVal}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">${revCount} reviews</div>
+        </div>
+      </div>
+      <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+        <div>${dutyBadgeHtml(status, shift)}</div>
+        <div class="text-[11px] text-slate-700 font-medium truncate">📍 Today: <strong>${status === "On Leave" ? "Not in hospital (Leave)" : todayHospName}</strong></div>
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+        <span class="font-bold text-slate-800">PKR ${fmtMoney(d.consultation_fee)} <span class="text-[10px] font-normal text-slate-400">/ visit</span></span>
+        <span class="text-teal-700 font-semibold text-[11px]">Profile &amp; Rate ★ →</span>
+      </div>
+    </div>`;
+  }).join("") || `<div class="col-span-full text-center text-xs text-slate-400 py-10 border border-dashed border-slate-200 rounded-2xl">No doctors match this hospital / presence filter.</div>`;
+};
+
+// Enhance openDoctorModal to display & update Today's Duty Location & Status
+const _origOpenDoctorModal = window.openDoctorModal;
+window.openDoctorModal = function(doctorId) {
+  _origOpenDoctorModal(doctorId);
+  const doc = (liveCache.doctors || []).find(d => d.doctor_id === doctorId);
+  if (!doc) return;
+  const facLookup = new Map((liveCache.facilities || []).map(f => [Number(f.facility_id), f.facility_name]));
+  const todayHosp = facLookup.get(Number(doc.current_hospital_id)) || "Assigned Primary Hospital";
+  const shift = doc.duty_shift || "Morning";
+  const status = doc.duty_status || "On Duty";
+  const locEl = document.getElementById("dmTodayLocation");
+  const selEl = document.getElementById("dmDutyStatusSelect");
+  if (locEl) locEl.textContent = status === "On Leave" ? "On Leave Today" : `${todayHosp} (${shift} Shift)`;
+  if (selEl) selEl.value = status;
+};
+
+document.getElementById("dmDutyStatusSelect")?.addEventListener("change", async e => {
+  if (!sb || !activeModalDoctor) return;
+  const newStatus = e.target.value;
+  const { error } = await sb
+    .from("doctor")
+    .update({ duty_status: newStatus })
+    .eq("doctor_id", activeModalDoctor.doctor_id);
+  if (error) {
+    showToast(`Run the 15-Cities & Duty SQL script first (${error.message})`, "red");
+    return;
+  }
+  activeModalDoctor.duty_status = newStatus;
+  await logAudit("doctor", activeModalDoctor.doctor_id, "UPDATE", `Updated doctor duty status to ${newStatus}`);
+  renderDoctorCards();
+  showToast(`🩺 Duty status updated to ${newStatus} live in PostgreSQL!`, "green");
 });
